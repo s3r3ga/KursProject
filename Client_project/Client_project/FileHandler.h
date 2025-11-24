@@ -3,7 +3,7 @@
 #include <string>
 #include <cstdint>
 #include <utility>
-using namesapce std;
+using namespace std;
 
 class FileHandler {
 public:
