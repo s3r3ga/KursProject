@@ -5,6 +5,21 @@
 #include <stdexcept>
 #include <iostream>
 
+std::string Authenticator::computeSHA1Hash(const std::string& data) {
+    unsigned char hash[SHA_DIGEST_LENGTH];
+    
+    SHA1(reinterpret_cast<const unsigned char*>(data.c_str()), data.size(), hash);
+    
+    std::stringstream ss;
+    for (int i = 0; i < SHA_DIGEST_LENGTH; i++) {
+        ss << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(hash[i]);
+    }
+    
+    std::cout << "Вычислен SHA-1 хеш для данных длиной " << data.length() << " байт" << std::endl;
+    
+    return ss.str();
+}
+
 std::string Authenticator::processSaltAndCreateHash(const std::string& salt, const std::string& password) {
     if (salt.empty()) {
         throw std::runtime_error("Пустая соль получена от сервера");
@@ -29,19 +44,4 @@ bool Authenticator::processAuthResult(const std::string& response) {
     bool result = (response == "OK");
     std::cout << "Результат аутентификации: " << response << " -> " << (result ? "УСПЕХ" : "НЕУДАЧА") << std::endl;
     return result;
-}
-
-std::string Authenticator::computeSHA1Hash(const std::string& data) {
-    unsigned char hash[SHA_DIGEST_LENGTH];
-    
-    if (!SHA1(reinterpret_cast<const unsigned char*>(data.c_str()), data.size(), hash)) {
-        throw std::runtime_error("Ошибка вычисления SHA-1");
-    }
-    
-    std::stringstream ss;
-    for (int i = 0; i < SHA_DIGEST_LENGTH; i++) {
-        ss << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(hash[i]);
-    }
-    
-    return ss.str();
 }

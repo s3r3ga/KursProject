@@ -72,7 +72,7 @@ void ConnectionManager::sendData(const void* data, size_t size) {
     ssize_t total_sent = 0;
     const char* buffer = static_cast<const char*>(data);
     
-    while (total_sent < size) {
+    while (total_sent < static_cast<ssize_t>(size)) {
         ssize_t sent = send(socket_fd, buffer + total_sent, size - total_sent, 0);
         if (sent == -1) {
             throw std::system_error(errno, std::generic_category(), "Ошибка отправки данных");
