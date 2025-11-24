@@ -1,0 +1,6 @@
+client
+client-dbg
+*.o
+*.log
+*.so
+*.a
