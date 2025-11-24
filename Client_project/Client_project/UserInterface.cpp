@@ -1,66 +1,176 @@
 #include "UserInterface.h"
 #include <iostream>
-#include <sstream>
+#include <cstring>
+#include <cstdlib>
+#include <stdexcept>
 
-UserInterface::UserInterface() 
-    : desc("Allowed options") {
-    
-    // Добавление параметров в парсер командной строки
-    desc.add_options()
-        ("help,h", "Show help")
-        ("input,i", 
-         po::value<std::string>(&params.inputFile)->default_value("input.txt"),
-         "Set input text file name")
-        ("output,o",
-         po::value<std::string>(&params.outputFile)->default_value("output.bin"),
-         "Set output binary file name")
-        ("address,a",
-         po::value<std::string>(&params.serverAddress)->default_value("127.0.0.1"),
-         "Set server address")
-        ("port,P",
-         po::value<int>(&params.serverPort)->default_value(33333),
-         "Set server port")
-        ("user,u",
-         po::value<std::string>(&params.username)->default_value("user"),
-         "Set user name")
-        ("password,p",
-         po::value<std::string>(&params.password)->default_value("P@ssW0rd"),
-         "Set password");
+UserInterface::UserInterface() {
+    // Установка значений по умолчанию
+    params.inputFile = "input.txt";
+    params.outputFile = "output.bin";
+    params.serverAddress = "127.0.0.1";
+    params.serverPort = 33333;
+    params.username = "user";
+    params.password = "P@ssW0rd";
+    params.configFile = "config.txt";
 }
 
 bool UserInterface::parseCommandLine(int argc, char** argv) {
-    try {
-        // Парсинг командной строки
-        po::store(po::parse_command_line(argc, argv, desc), vm);
-        
-        // Обрабатываем --help до вызова notify
-        if (vm.count("help")) {
+    // Парсинг аргументов командной строки
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             return false;
         }
-        
-        // Присвоение значений по умолчанию и возбуждение исключений
-        po::notify(vm);
-        
-        return true;
-        
-    } catch (const po::error& e) {
-        std::cerr << "Error parsing command line: " << e.what() << std::endl;
-        std::cerr << "Use -h for help" << std::endl;
-        throw;
+        else if ((strcmp(argv[i], "-i") == 0 || strcmp(argv[i], "--input") == 0) && i + 1 < argc) {
+            params.inputFile = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-o") == 0 || strcmp(argv[i], "--output") == 0) && i + 1 < argc) {
+            params.outputFile = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-a") == 0 || strcmp(argv[i], "--address") == 0) && i + 1 < argc) {
+            params.serverAddress = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) && i + 1 < argc) {
+            try {
+                params.serverPort = std::stoi(argv[++i]);
+                if (params.serverPort <= 0 || params.serverPort > 65535) {
+                    throw std::out_of_range("Порт вне диапазона");
+                }
+            } catch (const std::exception& e) {
+                throw std::runtime_error("Неверный номер порта: " + std::string(argv[i]));
+            }
+        }
+        else if ((strcmp(argv[i], "-u") == 0 || strcmp(argv[i], "--user") == 0) && i + 1 < argc) {
+            params.username = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-w") == 0 || strcmp(argv[i], "--password") == 0) && i + 1 < argc) {
+            params.password = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--config") == 0) && i + 1 < argc) {
+            params.configFile = argv[++i];
+        }
+        else {
+            throw std::runtime_error("Неизвестный параметр: " + std::string(argv[i]));
+        }
     }
+    // Проверка обязательных параметров
+    if (params.serverAddress.empty()) {
+        throw std::runtime_error("Требуется адрес сервера");
+    }
+    
+    if (params.inputFile.empty()) {
+        throw std::runtime_error("Требуется входной файл");
+    }
+    
+    if (params.outputFile.empty()) {
+        throw std::runtime_error("Требуется выходной файл");
+    }
+    
+    return true;
 }
 
 std::string UserInterface::getHelp() const {
-    std::ostringstream ss;
-    ss << "Client application for vector calculations\n\n";
-    ss << "Compatible with test server on port 33333\n";
-    ss << "Default credentials: user/P@ssW0rd\n";
-    ss << "Uses server-side salt authentication only\n\n";
-    ss << desc;
-    ss << "\nExamples:\n";
-    ss << "  " << "client -a 127.0.0.1 -u user -p P@ssW0rd -i vectors.txt -o results.bin\n";
-    ss << "  " << "client --address localhost --port 33333 --user user --password P@ssW0rd\n";
-    ss << "\nTest server must be started with:\n";
-    ss << "  " << "./server_static -T uint64_t -H SHA1 -S server\n";
-    return ss.str();
+    std::string help = 
+        "Клиент для векторных вычислений\n\n"
+        "Использование: client [ОПЦИИ]\n\n"
+        "Обязательные опции:\n"
+        "  -a, --address АДРЕС    Адрес сервера\n"
+        "  -i, --input ФАЙЛ       Входной текстовый файл с векторами\n"
+        "  -o, --output ФАЙЛ      Выходной бинарный файл для результатов\n\n"
+        "Дополнительные опции:\n"
+        "  -p, --port ПОРТ        Порт сервера (по умолчанию: 33333)\n"
+        "  -u, --user ИМЯ         Имя пользователя (по умолчанию: user)\n"
+        "  -w, --password ПАРОЛЬ  Пароль (по умолчанию: P@ssW0rd)\n"
+        "  -c, --config ФАЙЛ      Файл конфигурации с учетными данными (по умолчанию: config.txt)\n"
+        "  -h, --help             Показать эту справку\n\n";
+    
+    return help;
+}#include "UserInterface.h"
+#include <iostream>
+#include <cstring>
+#include <cstdlib>
+#include <stdexcept>
+
+UserInterface::UserInterface() {
+    // Установка значений по умолчанию
+    params.inputFile = "input.txt";
+    params.outputFile = "output.bin";
+    params.serverAddress = "127.0.0.1";
+    params.serverPort = 33333;
+    params.username = "user";
+    params.password = "P@ssW0rd";
+    params.configFile = "config.txt";
+}
+
+bool UserInterface::parseCommandLine(int argc, char** argv) {
+    // Простой парсинг аргументов командной строки
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            return false;
+        }
+        else if ((strcmp(argv[i], "-i") == 0 || strcmp(argv[i], "--input") == 0) && i + 1 < argc) {
+            params.inputFile = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-o") == 0 || strcmp(argv[i], "--output") == 0) && i + 1 < argc) {
+            params.outputFile = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-a") == 0 || strcmp(argv[i], "--address") == 0) && i + 1 < argc) {
+            params.serverAddress = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-p") == 0 || strcmp(argv[i], "--port") == 0) && i + 1 < argc) {
+            try {
+                params.serverPort = std::stoi(argv[++i]);
+                if (params.serverPort <= 0 || params.serverPort > 65535) {
+                    throw std::out_of_range("Порт вне диапазона");
+                }
+            } catch (const std::exception& e) {
+                throw std::runtime_error("Неверный номер порта: " + std::string(argv[i]));
+            }
+        }
+        else if ((strcmp(argv[i], "-u") == 0 || strcmp(argv[i], "--user") == 0) && i + 1 < argc) {
+            params.username = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-w") == 0 || strcmp(argv[i], "--password") == 0) && i + 1 < argc) {
+            params.password = argv[++i];
+        }
+        else if ((strcmp(argv[i], "-c") == 0 || strcmp(argv[i], "--config") == 0) && i + 1 < argc) {
+            params.configFile = argv[++i];
+        }
+        else {
+            throw std::runtime_error("Неизвестный параметр: " + std::string(argv[i]));
+        }
+    }
+    
+    // Проверка обязательных параметров
+    if (params.serverAddress.empty()) {
+        throw std::runtime_error("Требуется адрес сервера");
+    }
+    
+    if (params.inputFile.empty()) {
+        throw std::runtime_error("Требуется входной файл");
+    }
+    
+    if (params.outputFile.empty()) {
+        throw std::runtime_error("Требуется выходной файл");
+    }
+    
+    return true;
+}
+
+std::string UserInterface::getHelp() const {
+    std::string help = 
+        "Клиент для векторных вычислений\n\n"
+        "Использование: client [ОПЦИИ]\n\n"
+        "Обязательные опции:\n"
+        "  -a, --address АДРЕС    Адрес сервера\n"
+        "  -i, --input ФАЙЛ       Входной текстовый файл с векторами\n"
+        "  -o, --output ФАЙЛ      Выходной бинарный файл для результатов\n\n"
+        "Дополнительные опции:\n"
+        "  -p, --port ПОРТ        Порт сервера (по умолчанию: 33333)\n"
+        "  -u, --user ИМЯ         Имя пользователя (по умолчанию: user)\n"
+        "  -w, --password ПАРОЛЬ  Пароль (по умолчанию: P@ssW0rd)\n"
+        "  -c, --config ФАЙЛ      Файл конфигурации с учетными данными (по умолчанию: config.txt)\n"
+        "  -h, --help             Показать эту справку\n\n";
+    
+    return help;
 }

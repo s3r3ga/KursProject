@@ -2,9 +2,17 @@
 #include <vector>
 #include <string>
 #include <cstdint>
+#include <utility>
+using namesapce std;
 
 class FileHandler {
 public:
-    std::vector<std::vector<uint64_t>> readTextFile(const std::string& filename);
-    void writeBinaryFile(const std::string& filename, const std::vector<uint64_t>& data);
+    // Чтение векторов из текстового файла
+    static vector<vector<uint64_t>> readTextFile(const string& filename);
+    
+    // Запись результатов в двоичный файл
+    static void writeBinaryFile(const string& filename, const vector<uint64_t>& data);
+    
+    // Чтение учетных данных из файла
+    static pair<string, string> readCredentials(const string& filename);
 };
