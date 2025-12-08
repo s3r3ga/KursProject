@@ -1,0 +1,7 @@
+client
+test_client
+*.o
+*.bin
+*.txt
+*~
+*.swp
