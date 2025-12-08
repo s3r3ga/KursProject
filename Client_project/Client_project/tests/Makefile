@@ -6,12 +6,14 @@ TEST_TARGET = test_client
 TEST_SOURCE = test_all.cpp
 TEST_OBJ = $(TEST_SOURCE:.cpp=.o)
 
+# Файлы исходного кода из родительской директории
 SRC_FILES = ../UserInterface.cpp \
             ../ConnectionManager.cpp \
             ../Authenticator.cpp \
             ../FileHandler.cpp
 SRC_OBJS = $(SRC_FILES:.cpp=.o)
 
+# Правило по умолчанию для тестов
 all: $(TEST_TARGET)
 
 # Сборка тестового клиента
