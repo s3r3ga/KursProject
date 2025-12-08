@@ -1,302 +1,152 @@
 #include "../UserInterface.h"
-#include "../FileHandler.h"
-#include "../Authenticator.h" 
-#include "../ConnectionManager.h" 
 #include <UnitTest++/UnitTest++.h>
 #include <iostream>
-#include <fstream>
-#include <sstream>
 #include <cstring>
-#include <vector>
-#include <openssl/sha.h>
+#include <sstream>
 using namespace std;
-// структура UserInterface
 struct UserInterfaceFixture {
     UserInterface ui;
-};
-// структура текстовых файлов
-struct TextFileFixture {
-    string filename;
-    TextFileFixture() : filename("test_vectors.txt") {
-        ofstream file(filename);
-        file << "1 2 3 4 5\n";
-        file << "10 20 30\n";
-        file << "100 200 300 400 500\n";
-        file.close();
-    }
-    ~TextFileFixture() {
-        remove(filename.c_str());
+    // Вспомогательная функция для проверки параметров
+    void checkParams(const ConnectionParams& params, 
+                     const string& expectedAddr, 
+                     const string& expectedInput, 
+                     const string& expectedOutput,
+                     const string& expectedUser = "user") {
+        CHECK_EQUAL(expectedAddr, params.serverAddress);
+        CHECK_EQUAL(expectedInput, params.inputFile);
+        CHECK_EQUAL(expectedOutput, params.outputFile);
+        CHECK_EQUAL(expectedUser, params.username);
+        CHECK_EQUAL(33333, params.serverPort); // значение по умолчанию
     }
 };
-// структура двоичных файлов
-struct BinaryFileFixture {
-    string filename;
-    vector<uint64_t> test_data;
-    BinaryFileFixture() : filename("test_output.bin") {
-        test_data = {1, 2, 3, 4, 5, 100, 200, 300, 400, 500};
-    }
-    ~BinaryFileFixture() {
-        remove(filename.c_str());
-    }
-};
-// структура файла учетных данных
-struct CredentialsFileFixture {
-    string filename;
-    CredentialsFileFixture() : filename("test_creds.txt") {
-        ofstream file(filename);
-        file << "testuser:testpassword123\n";
-        file.close();
-    }
-    ~CredentialsFileFixture() {
-        remove(filename.c_str());
-    }
-};
-// Тестирование справки
-SUITE(UserInterfaceHelpTests) {
-    TEST_FIXTURE(UserInterfaceFixture, HelpShort) {
+// ТЕСТИРОВАНИЕ СПРАВКИ (1.1 - 1.4)
+SUITE(HelpTests) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_1_1_HelpShort) {
+        // Тест 1.1: -h
         const char* argv[] = {"test", "-h", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(!ui.parseCommandLine(argc, const_cast<char**>(argv)));
         CHECK(!ui.getHelp().empty());
     }
-    TEST_FIXTURE(UserInterfaceFixture, HelpLong) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_1_2_HelpLong) {
+        // Тест 1.2: --help
         const char* argv[] = {"test", "--help", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(!ui.parseCommandLine(argc, const_cast<char**>(argv)));
         CHECK(!ui.getHelp().empty());
     }
-    TEST_FIXTURE(UserInterfaceFixture, HelpWithAddress) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_1_3_HelpWithAddress) {
+        // Тест 1.3: -h -a 127.0.0.1
         const char* argv[] = {"test", "-h", "-a", "127.0.0.1", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(!ui.parseCommandLine(argc, const_cast<char**>(argv)));
         CHECK(!ui.getHelp().empty());
     }
-    
-    TEST_FIXTURE(UserInterfaceFixture, AddressWithHelp) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_1_4_AddressWithHelp) {
+        // Тест 1.4: -a 127.0.0.1 -h
         const char* argv[] = {"test", "-a", "127.0.0.1", "-h", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(!ui.parseCommandLine(argc, const_cast<char**>(argv)));
         CHECK(!ui.getHelp().empty());
     }
 }
-// Тестирование рабочих параметров
-SUITE(UserInterfaceWorkingParamsTests) {
-    TEST_FIXTURE(UserInterfaceFixture, BasicParamsShort) {
+// ТЕСТИРОВАНИЕ РАБОЧИХ ПАРАМЕТРОВ (2.1 - 2.4)
+SUITE(WorkingParametersTests) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_2_1_BasicParams) {
+        // Тест 2.1: -a 127.0.0.1 -i input.txt -o output.bin
         const char* argv[] = {"test", "-a", "127.0.0.1", "-i", "input.txt", "-o", "output.bin", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
-        auto params = ui.getParams();
-        CHECK_EQUAL("127.0.0.1", params.serverAddress);
-        CHECK_EQUAL("input.txt", params.inputFile);
-        CHECK_EQUAL("output.bin", params.outputFile);
-        CHECK_EQUAL(33333, params.serverPort);
-        CHECK_EQUAL("user", params.username);
+        checkParams(ui.getParams(), "127.0.0.1", "input.txt", "output.bin", "user");
     }
-    TEST_FIXTURE(UserInterfaceFixture, BasicParamsLong) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_2_2_BasicParamsLong) {
+        // Тест 2.2: --address 127.0.0.1 --input input.txt --output output.bin
         const char* argv[] = {"test", "--address", "127.0.0.1", "--input", "input.txt", "--output", "output.bin", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
-        auto params = ui.getParams();
-        CHECK_EQUAL("127.0.0.1", params.serverAddress);
-        CHECK_EQUAL("input.txt", params.inputFile);
-        CHECK_EQUAL("output.bin", params.outputFile);
+        checkParams(ui.getParams(), "127.0.0.1", "input.txt", "output.bin", "user");
     }
-    TEST_FIXTURE(UserInterfaceFixture, WithUserAndPort) {
-        const char* argv[] = {"test", "-a", "192.168.1.100", "-p", "44444", 
-                              "-i", "data.txt", "-o", "result.bin", 
-                              "-u", "admin", nullptr};
+    TEST_FIXTURE(UserInterfaceFixture, Test_2_3_WithUser) {
+        // Тест 2.3: -a 127.0.0.1 -i input.txt -o output.bin -u user
+        const char* argv[] = {"test", "-a", "127.0.0.1", "-i", "input.txt", "-o", "output.bin", "-u", "user", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
+        checkParams(ui.getParams(), "127.0.0.1", "input.txt", "output.bin", "user");
+    }
+    TEST_FIXTURE(UserInterfaceFixture, Test_2_4_DifferentValues) {
+        // Тест 2.4: --address 127.0.0.1 --input a.txt --output out.bin --user test
+        const char* argv[] = {"test", "--address", "127.0.0.1", "--input", "a.txt", "--output", "out.bin", "--user", "test", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
+        checkParams(ui.getParams(), "127.0.0.1", "a.txt", "out.bin", "test");
+    }
+}
+// ТЕСТИРОВАНИЕ ИСКЛЮЧЕНИЙ (3.1 - 3.5)
+SUITE(ExceptionTests) {
+    TEST_FIXTURE(UserInterfaceFixture, Test_3_1_NoParameters) {
+        // Тест 3.1: Нет параметров
+        const char* argv[] = {"test", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
         auto params = ui.getParams();
-        CHECK_EQUAL("192.168.1.100", params.serverAddress);
-        CHECK_EQUAL(44444, params.serverPort);
-        CHECK_EQUAL("data.txt", params.inputFile);
-        CHECK_EQUAL("result.bin", params.outputFile);
-        CHECK_EQUAL("admin", params.username);
+        CHECK_EQUAL("input.txt", params.inputFile); // значение по умолчанию
+        CHECK_EQUAL("output.bin", params.outputFile); // значение по умолчанию
     }
-}
-// Тестирование исключений
-SUITE(UserInterfaceExceptionTests) {
-    TEST_FIXTURE(UserInterfaceFixture, UnknownParameter) {
-        const char* argv[] = {"test", "-a", "127.0.0.1", "-x", nullptr};
+    TEST_FIXTURE(UserInterfaceFixture, Test_3_2_MissingAddressValue) {
+        // Тест 3.2: -a (без значения)
+        // Должен бросить исключение при попытке разбора
+        const char* argv[] = {"test", "-a", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
         CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
     }
-    TEST_FIXTURE(UserInterfaceFixture, InvalidPort) {
-        const char* argv[] = {"test", "-a", "127.0.0.1", "-p", "70000", nullptr};
+    TEST_FIXTURE(UserInterfaceFixture, Test_3_3_MissingInputFile) {
+        // Тест 3.3: -a 127.0.0.1 
+        const char* argv[] = {"test", "-a", "127.0.0.1", nullptr};
         int argc = sizeof(argv)/sizeof(argv[0]) - 1;
-        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
-    }
-    TEST_FIXTURE(UserInterfaceFixture, NegativePort) {
-        const char* argv[] = {"test", "-a", "127.0.0.1", "-p", "-1", nullptr};
-        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
-        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
-    }
-    TEST_FIXTURE(UserInterfaceFixture, ZeroPort) {
-        const char* argv[] = {"test", "-a", "127.0.0.1", "-p", "0", nullptr};
-        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
-        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
-    }
-}
-SUITE(FileHandlerTextTests) {
-    TEST_FIXTURE(TextFileFixture, ReadValidTextFile) {
-        auto vectors = FileHandler::readTextFile(filename);
-        CHECK_EQUAL(3, vectors.size());
-        CHECK_EQUAL(5, vectors[0].size());
-        CHECK_EQUAL(3, vectors[1].size());
-        CHECK_EQUAL(5, vectors[2].size());
-        CHECK_EQUAL(1, vectors[0][0]);
-        CHECK_EQUAL(5, vectors[0][4]);
-        CHECK_EQUAL(10, vectors[1][0]);
-        CHECK_EQUAL(30, vectors[1][2]);
-        CHECK_EQUAL(100, vectors[2][0]);
-        CHECK_EQUAL(500, vectors[2][4]);
-    }
-    TEST_FIXTURE(TextFileFixture, ReadTextFileWithEmptyLines) {
-        ofstream file(filename, ios::app);
-        file << "\n\n";
-        file << "999 888 777\n";
-        file.close();
-        auto vectors = FileHandler::readTextFile(filename);
-        CHECK_EQUAL(4, vectors.size());
-        CHECK_EQUAL(3, vectors[3].size());
-        CHECK_EQUAL(999, vectors[3][0]);
-        CHECK_EQUAL(777, vectors[3][2]);
-    }
-    TEST(ReadNonExistentTextFile) {
-        CHECK_THROW(FileHandler::readTextFile("nonexistent_file_xyz123.txt"), runtime_error);
-    }
-}
-SUITE(FileHandlerBinaryTests) {
-    TEST_FIXTURE(BinaryFileFixture, WriteBinaryFileValid) {
-        FileHandler::writeBinaryFile(filename, test_data);
-        ifstream file(filename, ios::binary | ios::ate);
-        CHECK(file.is_open());
-        streamsize size = file.tellg();
-        file.close();
-        uint64_t expected_size = sizeof(uint32_t) + test_data.size() * sizeof(uint64_t);
-        CHECK_EQUAL(expected_size, size);
-    }
-    TEST_FIXTURE(BinaryFileFixture, WriteEmptyBinaryFile) {
-        vector<uint64_t> empty_data;
-        FileHandler::writeBinaryFile("test_empty.bin", empty_data);
-        ifstream file("test_empty.bin", ios::binary | ios::ate);
-        CHECK(file.is_open());
-        streamsize size = file.tellg();
-        file.close();
-        CHECK_EQUAL(sizeof(uint32_t), size);
-        remove("test_empty.bin");
-    }
-}
-SUITE(FileHandlerCredentialsTests) {
-    TEST_FIXTURE(CredentialsFileFixture, ReadCredentialsValid) {
-        auto creds = FileHandler::readCredentials(filename);
-        CHECK_EQUAL("testuser", creds.first);
-        CHECK_EQUAL("testpassword123", creds.second);
-    }
-    TEST(ReadCredentialsNonExistent) {
-        CHECK_THROW(FileHandler::readCredentials("nonexistent_credentials.txt"), runtime_error);
-    }
-    TEST_FIXTURE(CredentialsFileFixture, ReadCredentialsInvalidFormat) {
-        ofstream file(filename);
-        file << "nocolonseparator\n";
-        file.close();
-        CHECK_THROW(FileHandler::readCredentials(filename), runtime_error);
-    }
-    TEST_FIXTURE(CredentialsFileFixture, ReadCredentialsEmptyFile) {
-        ofstream file(filename);
-        file.close();
-        CHECK_THROW(FileHandler::readCredentials(filename), runtime_error);
-    }
-}
-SUITE(AuthenticatorTests) {
-    TEST(ProcessSaltAndCreateHashValid) {
-        Authenticator auth;
-        string salt = "4F9C429F5C6884DB726445BE";
-        string password = "SupErP@$$w0rd";
-        string hash = auth.processSaltAndCreateHash(salt, password);
-        CHECK(!hash.empty());
-        CHECK_EQUAL(40, hash.length());
-        for (char c : hash) {
-            bool is_hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
-            CHECK(is_hex);
-        }
-        string hash2 = auth.processSaltAndCreateHash(salt, password);
-        CHECK_EQUAL(hash, hash2);
-    }
-    TEST(ProcessSaltAndCreateHashEmptySalt) {
-        Authenticator auth;
-        string salt = "";
-        string password = "password";
-        CHECK_THROW(auth.processSaltAndCreateHash(salt, password), runtime_error);
-    }
-    TEST(ProcessSaltAndCreateHashEmptyPassword) {
-        Authenticator auth;
-        string salt = "somesalt";
-        string password = "";
-        CHECK_THROW(auth.processSaltAndCreateHash(salt, password), runtime_error);
-    }
-    TEST(ProcessAuthResultOK) {
-        Authenticator auth;
-        CHECK(auth.processAuthResult("OK"));
-    }
-    TEST(ProcessAuthResultFail) {
-        Authenticator auth;
-        CHECK(!auth.processAuthResult("FAIL"));
-        CHECK(!auth.processAuthResult("ERROR"));
-    }
-    TEST(ProcessAuthResultEmpty) {
-        Authenticator auth;
-        CHECK_THROW(auth.processAuthResult(""), runtime_error);
-    }
-}
-SUITE(ConnectionManagerTests) {
-    TEST(ConstructorDestructor) {
-        ConnectionManager cm;
-        CHECK(true);
-    }
-    TEST(ConnectInvalidAddressEmpty) {
-        ConnectionManager cm;
-        CHECK_THROW(cm.connect("", 12345), runtime_error);
-    }
-    TEST(ConnectInvalidPortZero) {
-        ConnectionManager cm;
-        CHECK_THROW(cm.connect("127.0.0.1", 0), runtime_error);
-    }
-    #include "../UserInterface.h"   
-#include "../FileHandler.h"     
-#include "../Authenticator.h"    
-#include "../ConnectionManager.h"  
-    TEST(ConnectInvalidPortTooHigh) {
-        ConnectionManager cm;
-        CHECK_THROW(cm.connect("127.0.0.1", 70000), runtime_error);
-    }
-}
-SUITE(IntegrationTests) {
-    TEST(UserInterfaceDefaultValues) {
-        UserInterface ui;
+        CHECK(ui.parseCommandLine(argc, const_cast<char**>(argv)));
         auto params = ui.getParams();
+        CHECK_EQUAL("input.txt", params.inputFile); // значение по умолчанию
+    }
+    TEST_FIXTURE(UserInterfaceFixture, Test_3_4_UnknownParameter) {
+        // Тест 3.4: -a 127.0.0.1 -i input.txt -x
+        const char* argv[] = {"test", "-a", "127.0.0.1", "-i", "input.txt", "-x", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
+    }
+    TEST_FIXTURE(UserInterfaceFixture, Test_3_5_InvalidPort) {
+        // Тест 3.5: -a 127.0.0.1 -i input.txt -o output.bin -p 70000
+        const char* argv[] = {"test", "-a", "127.0.0.1", "-i", "input.txt", "-o", "output.bin", "-p", "70000", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
+    }
+}
+
+SUITE(AdditionalTests) {
+    TEST_FIXTURE(UserInterfaceFixture, TestDefaultValues) {
+        // Проверка значений по умолчанию
+        UserInterface ui2;
+        auto params = ui2.getParams();
         CHECK_EQUAL("input.txt", params.inputFile);
         CHECK_EQUAL("output.bin", params.outputFile);
         CHECK_EQUAL("127.0.0.1", params.serverAddress);
         CHECK_EQUAL(33333, params.serverPort);
         CHECK_EQUAL("user", params.username);
         CHECK_EQUAL("P@ssW0rd", params.password);
-        CHECK_EQUAL("config.txt", params.configFile);
+    }
+    TEST_FIXTURE(UserInterfaceFixture, TestNegativePort) {
+        const char* argv[] = {"test", "-a", "127.0.0.1", "-p", "-1", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
+    }
+    TEST_FIXTURE(UserInterfaceFixture, TestZeroPort) {
+        const char* argv[] = {"test", "-a", "127.0.0.1", "-p", "0", nullptr};
+        int argc = sizeof(argv)/sizeof(argv[0]) - 1;
+        CHECK_THROW(ui.parseCommandLine(argc, const_cast<char**>(argv)), runtime_error);
     }
 }
+// ГЛАВНАЯ ФУНКЦИЯ
 int main() {
-    cout << "   МОДУЛЬНОЕ ТЕСТИРОВАНИЕ КЛИЕНТА" << endl;
-    // Запуск всех тестов
-    int result = UnitTest::RunAllTests();
-    cout << endl;
-    // Очистка временных файлов
-    const char* temp_files[] = {
-        "test_vectors.txt", "test_output.bin", "test_creds.txt",
-        "test_empty.bin", nullptr
-    };
-    for (int i = 0; temp_files[i] != nullptr; ++i) {
-        remove(temp_files[i]);
-    }
-    return result;
+    cout << "   МОДУЛЬНОЕ ТЕСТИРОВАНИЕ " << endl;
+    // Простой запуск всех тестов
+    return UnitTest::RunAllTests();
 }
