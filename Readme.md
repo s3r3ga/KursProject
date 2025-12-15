@@ -15,7 +15,7 @@ echo "user:P@ssW0rd" > /.config/vclient.conf
 
 Запуск сервера:
 chmod +x server_static
-./server_static -T int16_t -H SHA224 -S server
+./server_static -T int16_t -H SHA1 -S server
 
 Запуск клиента:
 ./client -a 127.0.0.1 -i vectors.bin -o results.bin
